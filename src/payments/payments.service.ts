@@ -509,6 +509,11 @@ export class PaymentsService {
 
     // Normalize phone to 250XXXXXXXXX format
     const phone = this.normalizeRwandaPhone(input.phone);
+    
+    // Detect mobile network (MTN or Airtel)
+    const correspondent = this.detectRwandaNetwork(input.phone);
+    
+    console.log(`📱 Phone: ${phone}, Network: ${correspondent}`);
 
     // Create purchase record
     const purchase = await this.prisma.purchase.create({
@@ -527,17 +532,22 @@ export class PaymentsService {
 
     // Initiate PawaPay deposit
     try {
+      console.log(`💳 Initiating PawaPay deposit: ${depositId}`);
+      console.log(`   Amount: ${amount} RWF`);
+      console.log(`   Phone: +${phone}`);
+      console.log(`   Correspondent: ${correspondent}`);
+      
       const response = await axios.post(
         `${pawapayBaseUrl}/deposits`,
         {
           depositId: depositId,
           amount: amount.toString(),
           currency: 'RWF',
-          correspondent: 'MTN_MOMO_RWA', // Default to MTN (can be dynamic later)
+          correspondent: correspondent, // Dynamic network detection (MTN or Airtel)
           payer: {
             type: 'MSISDN',
             address: {
-              value: phone,
+              value: `+${phone}`, // Add + prefix for international format
             },
           },
           customerTimestamp: new Date().toISOString(),
@@ -557,16 +567,34 @@ export class PaymentsService {
         data: { flutterwaveRef: depositId },
       });
 
+      console.log(`✅ PawaPay deposit initiated successfully`);
+      console.log(`   Status: ${response.data.status || 'SUBMITTED'}`);
+      console.log(`   Deposit ID: ${depositId}`);
+      console.log(`   Response:`, JSON.stringify(response.data, null, 2));
+
       return {
         depositId: depositId,
         status: response.data.status || 'SUBMITTED',
         message: 'Payment initiated. Customer will receive USSD push notification.',
+        network: correspondent,
       };
     } catch (error) {
-      console.error('PawaPay API Error:', error.response?.data || error.message);
-      throw new BadRequestException(
-        error.response?.data?.message || 'Failed to initiate PawaPay payment',
-      );
+      console.error('❌ PawaPay API Error:');
+      console.error('   Status:', error.response?.status);
+      console.error('   Data:', JSON.stringify(error.response?.data, null, 2));
+      console.error('   Message:', error.message);
+      
+      // Return detailed error message
+      const errorMessage = error.response?.data?.message || 
+                          error.response?.data?.error || 
+                          error.message || 
+                          'Failed to initiate PawaPay payment';
+      
+      throw new BadRequestException({
+        message: errorMessage,
+        details: error.response?.data,
+        depositId: depositId,
+      });
     }
   }
 
@@ -647,6 +675,25 @@ export class PaymentsService {
       console.error('❌ PawaPay webhook processing error:', error);
       return { success: false, error: error.message };
     }
+  }
+
+  private detectRwandaNetwork(phone: string): string {
+    const normalized = this.normalizeRwandaPhone(phone);
+    const prefix = normalized.substring(3, 6); // Extract 078, 073, etc.
+
+    // MTN prefixes: 078, 079
+    if (prefix === '078' || prefix === '079') {
+      return 'MTN_MOMO_RWA';
+    }
+
+    // Airtel prefixes: 073, 075
+    if (prefix === '073' || prefix === '075') {
+      return 'AIRTEL_MOMO_RWA';
+    }
+
+    // Default to MTN if unknown
+    console.warn(`⚠️ Unknown network prefix: ${prefix}, defaulting to MTN`);
+    return 'MTN_MOMO_RWA';
   }
 
   private normalizeRwandaPhone(phone: string): string {
