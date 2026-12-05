@@ -528,7 +528,8 @@ export class PaymentsService {
       },
     });
 
-    const depositId = `RIEC-${purchase.id}-${Date.now()}`;
+    // PawaPay requires exactly 36-character depositId (UUID format)
+    const depositId = randomUUID();
 
     // Initiate PawaPay deposit
     try {
