@@ -552,7 +552,7 @@ export class PaymentsService {
             },
           },
           customerTimestamp: new Date().toISOString(),
-          statementDescription: `RIEC - ${project.title}`,
+          statementDescription: `RIEC ${project.title.substring(0, 17)}`, // Max 22 chars
         },
         {
           headers: {
