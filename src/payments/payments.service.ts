@@ -535,7 +535,7 @@ export class PaymentsService {
     try {
       console.log(`💳 Initiating PawaPay deposit: ${depositId}`);
       console.log(`   Amount: ${amount} RWF`);
-      console.log(`   Phone: +${phone}`);
+      console.log(`   Phone: ${phone}`); // No + prefix
       console.log(`   Correspondent: ${correspondent}`);
       
       const response = await axios.post(
@@ -548,7 +548,7 @@ export class PaymentsService {
           payer: {
             type: 'MSISDN',
             address: {
-              value: `+${phone}`, // Add + prefix for international format
+              value: phone, // No + prefix - PawaPay requires numbers only
             },
           },
           customerTimestamp: new Date().toISOString(),
